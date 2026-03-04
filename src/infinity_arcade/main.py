@@ -30,6 +30,7 @@ from infinity_arcade.utils import get_resource_path
 from infinity_arcade.game_launcher import GameLauncher
 from infinity_arcade.game_orchestrator import GameOrchestrator
 from infinity_arcade.llm_service import LLMService
+from infinity_arcade import arcade_config
 
 # Minimum required version of lemonade-server (no longer enforced; kept for reference)
 LEMONADE_MINIMUM_VERSION = "local"
@@ -62,6 +63,9 @@ class ArcadeApp:
     """Encapsulates app state, services, and route registration."""
 
     def __init__(self) -> None:
+        # Load persisted configuration first so all services read up-to-date values
+        arcade_config.load()
+
         # Initialize basic components first
         # Use LocalLLMBackend instead of LemonadeClient
         self.lemonade_handle = LocalLLMBackend()
@@ -135,6 +139,31 @@ class ArcadeApp:
         @self.app.get("/favicon.ico")
         async def favicon():
             return RedirectResponse(url="/static/favicon.ico")
+
+        @self.app.get("/config")
+        async def config_page(request: Request):
+            return self.templates.TemplateResponse("config.html", {"request": request})
+
+        @self.app.get("/api/config")
+        async def get_config():
+            return JSONResponse({
+                "config": arcade_config.get_all(),
+                "defaults": {
+                    k: arcade_config.get_default(k)
+                    for k in arcade_config.DEFAULTS
+                },
+            })
+
+        @self.app.post("/api/config")
+        async def post_config(request: Request):
+            try:
+                data = await request.json()
+                arcade_config.update(data)
+                logger.info("Config updated via /api/config")
+                return JSONResponse({"ok": True, "config": arcade_config.get_all()})
+            except Exception as e:  # pylint: disable=broad-except
+                logger.error(f"Failed to update config: {e}")
+                return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 
         @self.app.get("/api/server-status")
         async def server_status():

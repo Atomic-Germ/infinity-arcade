@@ -63,6 +63,30 @@ body {
     border: 2px solid #00ff41;
 }
 
+.config-link {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0, 0, 0, 0.7);
+    padding: 8px 14px;
+    border-radius: 25px;
+    border: 2px solid #00ff41;
+    color: #00ff41;
+    text-decoration: none;
+    font-size: 0.85rem;
+    letter-spacing: 1px;
+    transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.config-link:hover {
+    background: #00ff41;
+    color: #000;
+    box-shadow: 0 0 12px #00ff41;
+}
+
 .status-indicator {
     width: 12px;
     height: 12px;

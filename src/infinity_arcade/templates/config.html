@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Infinity Arcade — Config</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <style>
+    /* ── Config-page-specific overrides ───────────────────────── */
+    body { overflow-y: auto; }
+
+    .cfg-wrap {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 30px 20px 60px;
+    }
+
+    .cfg-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #00ff4144;
+    }
+
+    .cfg-back {
+      color: #00ff41;
+      text-decoration: none;
+      font-size: 0.9rem;
+      border: 1px solid #00ff41;
+      padding: 6px 14px;
+      border-radius: 6px;
+      transition: background 0.2s, color 0.2s;
+    }
+    .cfg-back:hover { background: #00ff41; color: #000; }
+
+    .cfg-title {
+      font-size: 1.4rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      text-shadow: 0 0 10px #00ff41;
+    }
+
+    .cfg-save-top {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* ── Sections ──────────────────────────────────────────────── */
+    .cfg-section {
+      background: rgba(0,0,0,0.6);
+      border: 1px solid #00ff4155;
+      border-radius: 10px;
+      padding: 22px 26px;
+      margin-bottom: 22px;
+    }
+
+    .cfg-section-title {
+      font-size: 0.75rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #00ffaa;
+      border-bottom: 1px solid #00ff4133;
+      padding-bottom: 8px;
+      margin-bottom: 20px;
+    }
+
+    .cfg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px 24px;
+    }
+
+    .cfg-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .cfg-field.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 0.78rem;
+      color: #aaffcc;
+      letter-spacing: 1px;
+    }
+
+    .cfg-hint {
+      font-size: 0.68rem;
+      color: #557755;
+      margin-top: 2px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      background: #0d1a0d;
+      color: #00ff41;
+      border: 1px solid #00ff4166;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+      width: 100%;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #00ff41;
+      box-shadow: 0 0 6px #00ff4144;
+    }
+
+    select option { background: #0d1a0d; }
+
+    textarea {
+      resize: vertical;
+      min-height: 120px;
+      line-height: 1.5;
+    }
+
+    textarea.tall { min-height: 200px; }
+
+    /* ── Prompt row (textarea + reset btn) ────────────────────── */
+    .prompt-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .prompt-controls {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .reset-btn {
+      background: transparent;
+      border: 1px solid #ff6644;
+      color: #ff6644;
+      font-family: 'Courier New', monospace;
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .reset-btn:hover { background: #ff6644; color: #000; }
+
+    /* ── Buttons ────────────────────────────────────────────────── */
+    .btn-save {
+      background: #00ff41;
+      color: #000;
+      border: none;
+      padding: 10px 28px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      font-weight: bold;
+      letter-spacing: 2px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: box-shadow 0.2s, transform 0.1s;
+    }
+    .btn-save:hover {
+      box-shadow: 0 0 14px #00ff41;
+      transform: translateY(-1px);
+    }
+    .btn-save:active { transform: translateY(0); }
+    .btn-save:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── Toast ──────────────────────────────────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      padding: 12px 22px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      letter-spacing: 1px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      z-index: 999;
+    }
+    #toast.show { opacity: 1; pointer-events: auto; }
+    #toast.ok  { background: #003300; border: 1px solid #00ff41; color: #00ff41; }
+    #toast.err { background: #330000; border: 1px solid #ff4444; color: #ff4444; }
+
+    /* ── Restart notice ─────────────────────────────────────────── */
+    .restart-notice {
+      font-size: 0.75rem;
+      color: #ffaa00;
+      border: 1px solid #ffaa0055;
+      border-radius: 6px;
+      padding: 8px 14px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+<div class="cfg-wrap">
+
+  <!-- Top bar -->
+  <div class="cfg-topbar">
+    <a class="cfg-back" href="/">← Back to Arcade</a>
+    <div class="cfg-title">⚙ Configuration</div>
+    <div class="cfg-save-top">
+      <button class="btn-save" id="saveBtn" onclick="saveConfig()">SAVE</button>
+    </div>
+  </div>
+
+  <!-- ── Connection ──────────────────────────────────────────── -->
+  <div class="cfg-section">
+    <div class="cfg-section-title">Connection</div>
+    <div class="cfg-grid">
+
+      <div class="cfg-field">
+        <label for="backend">Backend</label>
+        <select id="backend" name="backend" onchange="onBackendChange()">
+          <option value="llama_server">llama_server (HTTP)</option>
+          <option value="llama_cpp">llama_cpp (direct GGUF)</option>
+        </select>
+        <div class="cfg-hint">llama_server = external process; llama_cpp = in-process GGUF load</div>
+      </div>
+
+      <div class="cfg-field" id="field_llama_server_url">
+        <label for="llama_server_url">LLM Server URL</label>
+        <input type="text" id="llama_server_url" name="llama_server_url"
+               placeholder="http://localhost:8000" />
+        <div class="cfg-hint">Base URL of llama-server (or any OpenAI-compatible endpoint)</div>
+      </div>
+
+      <div class="cfg-field">
+        <label for="model_name">Model Name</label>
+        <input type="text" id="model_name" name="model_name"
+               placeholder="Qwen3-Coder-30B.gguf" />
+        <div class="cfg-hint">Sent as the "model" field in API requests (often ignored by llama-server)</div>
+      </div>
+
+      <div class="cfg-field" id="field_model_path">
+        <label for="model_path">GGUF Model Path <span style="color:#557755">(llama_cpp only)</span></label>
+        <input type="text" id="model_path" name="model_path"
+               placeholder="/path/to/model.gguf" />
+        <div class="cfg-hint">Absolute path to the .gguf file when using the llama_cpp backend</div>
+      </div>
+
+    </div>
+    <div class="restart-notice" id="backendRestartNotice" style="display:none">
+      ⚠ Changing the backend or model path requires restarting Infinity Arcade to take effect.
+    </div>
+  </div>
+
+  <!-- ── Inference ───────────────────────────────────────────── -->
+  <div class="cfg-section">
+    <div class="cfg-section-title">Inference Parameters</div>
+    <div class="cfg-grid">
+
+      <div class="cfg-field">
+        <label for="max_tokens">Max Tokens</label>
+        <input type="number" id="max_tokens" name="max_tokens" min="256" max="131072" step="256" />
+        <div class="cfg-hint">Max tokens the model generates per game (code generation)</div>
+      </div>
+
+      <div class="cfg-field">
+        <label for="temperature">Temperature</label>
+        <input type="number" id="temperature" name="temperature"
+               min="0" max="2" step="0.05" />
+        <div class="cfg-hint">Sampling temperature — lower = more focused, higher = more creative</div>
+      </div>
+
+      <div class="cfg-field">
+        <label for="top_p">Top-P</label>
+        <input type="number" id="top_p" name="top_p"
+               min="0" max="1" step="0.05" />
+        <div class="cfg-hint">Nucleus sampling probability cutoff</div>
+      </div>
+
+      <div class="cfg-field">
+        <label for="request_timeout">Request Timeout (s)</label>
+        <input type="number" id="request_timeout" name="request_timeout"
+               min="30" max="7200" step="30" />
+        <div class="cfg-hint">Max seconds to wait for a full game-code response</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Title generation ────────────────────────────────────── -->
+  <div class="cfg-section">
+    <div class="cfg-section-title">Title Generation</div>
+    <div class="cfg-grid">
+
+      <div class="cfg-field">
+        <label for="title_max_tokens">Title Max Tokens</label>
+        <input type="number" id="title_max_tokens" name="title_max_tokens"
+               min="8" max="128" step="4" />
+      </div>
+
+      <div class="cfg-field">
+        <label for="title_temperature">Title Temperature</label>
+        <input type="number" id="title_temperature" name="title_temperature"
+               min="0" max="2" step="0.05" />
+      </div>
+
+      <div class="cfg-field">
+        <label for="title_timeout">Title Timeout (s)</label>
+        <input type="number" id="title_timeout" name="title_timeout"
+               min="5" max="120" step="5" />
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── llama-cpp direct ─────────────────────────────────────── -->
+  <div class="cfg-section" id="section_llamacpp">
+    <div class="cfg-section-title">llama-cpp-python (direct GGUF backend)</div>
+    <div class="cfg-grid">
+
+      <div class="cfg-field">
+        <label for="n_ctx">Context Size (n_ctx)</label>
+        <input type="number" id="n_ctx" name="n_ctx"
+               min="512" max="131072" step="512" />
+        <div class="cfg-hint">Token context window passed to Llama()</div>
+      </div>
+
+      <div class="cfg-field">
+        <label for="n_gpu_layers">GPU Layers (n_gpu_layers)</label>
+        <input type="number" id="n_gpu_layers" name="n_gpu_layers"
+               min="-1" max="200" step="1" />
+        <div class="cfg-hint">-1 = all layers on GPU, 0 = CPU only</div>
+      </div>
+
+    </div>
+    <div class="restart-notice">
+      ⚠ Changes to n_ctx and n_gpu_layers require restarting Infinity Arcade.
+    </div>
+  </div>
+
+  <!-- ── System Prompts ───────────────────────────────────────── -->
+  <div class="cfg-section">
+    <div class="cfg-section-title">System Prompts</div>
+
+    <div class="cfg-field full" style="margin-bottom: 20px;">
+      <label for="system_prompt_create">Create prompt</label>
+      <div class="prompt-row">
+        <textarea class="tall" id="system_prompt_create" name="system_prompt_create"></textarea>
+        <div class="prompt-controls">
+          <button class="reset-btn" onclick="resetPrompt('system_prompt_create')">Reset to default</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cfg-field full" style="margin-bottom: 20px;">
+      <label for="system_prompt_debug">Debug prompt</label>
+      <div class="prompt-row">
+        <textarea id="system_prompt_debug" name="system_prompt_debug"></textarea>
+        <div class="prompt-controls">
+          <button class="reset-btn" onclick="resetPrompt('system_prompt_debug')">Reset to default</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cfg-field full">
+      <label for="system_prompt_remix">Remix prompt</label>
+      <div class="prompt-row">
+        <textarea class="tall" id="system_prompt_remix" name="system_prompt_remix"></textarea>
+        <div class="prompt-controls">
+          <button class="reset-btn" onclick="resetPrompt('system_prompt_remix')">Reset to default</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom save -->
+  <div style="text-align:right; padding-top: 10px;">
+    <button class="btn-save" onclick="saveConfig()">SAVE CONFIGURATION</button>
+  </div>
+
+</div><!-- /cfg-wrap -->
+
+<!-- Toast notification -->
+<div id="toast"></div>
+
+<script>
+  let _defaults = {};
+
+  // ── Bootstrap ────────────────────────────────────────────────
+  async function loadConfig() {
+    try {
+      const res = await fetch('/api/config');
+      const data = await res.json();
+      populateForm(data.config);
+      _defaults = data.defaults;
+    } catch (e) {
+      showToast('Failed to load config: ' + e.message, false);
+    }
+  }
+
+  function populateForm(cfg) {
+    for (const [key, val] of Object.entries(cfg)) {
+      const el = document.getElementById(key);
+      if (!el) continue;
+      if (el.tagName === 'SELECT') {
+        el.value = val;
+      } else {
+        el.value = val;
+      }
+    }
+    onBackendChange();
+  }
+
+  // ── Backend visibility ────────────────────────────────────────
+  function onBackendChange() {
+    const isServer = document.getElementById('backend').value === 'llama_server';
+    document.getElementById('field_llama_server_url').style.opacity = isServer ? '1' : '0.4';
+    document.getElementById('field_model_path').style.opacity       = isServer ? '0.4' : '1';
+    document.getElementById('section_llamacpp').style.opacity       = isServer ? '0.4' : '1';
+    document.getElementById('backendRestartNotice').style.display   = 'block';
+  }
+
+  // ── Save ──────────────────────────────────────────────────────
+  async function saveConfig() {
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    const payload = {};
+    const inputs = document.querySelectorAll(
+      '.cfg-wrap input[name], .cfg-wrap select[name], .cfg-wrap textarea[name]'
+    );
+    inputs.forEach(el => {
+      const val = el.value;
+      // Coerce numeric fields
+      if (el.type === 'number') {
+        payload[el.name] = val.includes('.') ? parseFloat(val) : parseInt(val, 10);
+      } else {
+        payload[el.name] = val;
+      }
+    });
+
+    try {
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        showToast('Configuration saved!', true);
+      } else {
+        showToast('Save failed: ' + (data.error || 'unknown error'), false);
+      }
+    } catch (e) {
+      showToast('Save failed: ' + e.message, false);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'SAVE';
+    }
+  }
+
+  // ── Reset a single prompt to default ─────────────────────────
+  function resetPrompt(key) {
+    const el = document.getElementById(key);
+    if (el && _defaults[key] !== undefined) {
+      el.value = _defaults[key];
+    }
+  }
+
+  // ── Toast ─────────────────────────────────────────────────────
+  let _toastTimer = null;
+  function showToast(msg, ok) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'show ' + (ok ? 'ok' : 'err');
+    if (_toastTimer) clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => { t.className = ''; }, 3000);
+  }
+
+  // ── Init ──────────────────────────────────────────────────────
+  document.addEventListener('DOMContentLoaded', loadConfig);
+</script>
+</body>
+</html>

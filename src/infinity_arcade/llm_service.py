@@ -9,6 +9,7 @@ import httpx
 from openai import AsyncOpenAI
 
 from infinity_arcade.local_llm_client import LocalLLMBackend
+from infinity_arcade import arcade_config
 
 
 logger = logging.getLogger("infinity_arcade.main")
@@ -56,15 +57,15 @@ Return ONLY the title, nothing else."""
             {"role": "user", "content": title_prompt},
         ]
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=arcade_config.get("title_timeout")) as client:
             response = await client.post(
                 f"{lemonade_handle.url}/v1/chat/completions",
                 json={
                     "model": model,
                     "messages": messages,
                     "stream": False,
-                    "max_tokens": 24,
-                    "temperature": 0.3,
+                    "max_tokens": arcade_config.get("title_max_tokens"),
+                    "temperature": arcade_config.get("title_temperature"),
                 },
                 headers={"Content-Type": "application/json"},
             )
@@ -137,19 +138,7 @@ async def generate_game_code_with_llm(
 ) -> Union[str, ExtractedCode, None]:
     if mode == "create":
         # pylint: disable=line-too-long
-        system_prompt = """You are an expert Python game developer. Generate a complete, working Python game using pygame based on the user's description.
-
-Rules:
-1. Use ONLY the pygame library - no external images, sounds, or files
-2. Create everything (graphics, colors, shapes) using pygame's built-in drawing functions
-3. Make the game fully playable and fun
-4. Include proper game mechanics (win/lose conditions, scoring if appropriate)
-5. Use proper pygame event handling and game loop
-6. Add comments explaining key parts of the code
-7. Make sure the game window closes properly when the user clicks the X button
-8. Use reasonable colors and make the game visually appealing with pygame primitives
-
-Generate ONLY the Python code wrapped in a markdown code block using triple backticks (```python). Do not include any explanations outside the code block."""
+        system_prompt = arcade_config.get("system_prompt_create")
 
         user_prompt = f"Create a game: {content}"
         messages = [
@@ -158,7 +147,7 @@ Generate ONLY the Python code wrapped in a markdown code block using triple back
         ]
     elif mode == "debug":
 
-        system_prompt = "You are a Python expert debugging a pygame script that has an error. Generate ONLY the fixed Python code wrapped in a markdown code block using triple backticks (```python). Do not include any explanations outside the code block."
+        system_prompt = arcade_config.get("system_prompt_debug")
 
         user_prompt = f"""Error:
 {mode_data}
@@ -175,18 +164,7 @@ Please fix the bug and provide the corrected code.
             {"role": "user", "content": user_prompt},
         ]
     elif mode == "remix":
-        system_prompt = """You are an expert Python game developer. You will be given an existing pygame game and a modification request. Your task is to modify the existing game according to the user's request while keeping it fully functional.
-
-Rules:
-1. Use ONLY the pygame library - no external images, sounds, or files
-2. Keep the core game mechanics intact unless specifically asked to change them
-3. Make the requested modifications while ensuring the game remains playable
-4. Maintain proper pygame event handling and game loop
-5. Add comments explaining the changes you made
-6. Make sure the game window closes properly when the user clicks the X button
-7. Use reasonable colors and make the game visually appealing with pygame primitives
-
-Generate ONLY the complete modified Python code wrapped in a markdown code block using triple backticks (```python)."""
+        system_prompt = arcade_config.get("system_prompt_remix")
 
         user_prompt = f"""Here is the existing game code:
 
@@ -234,9 +212,9 @@ Provide the complete modified game code."""
             def _run_llama_cpp():
                 return llm.create_chat_completion(
                     messages=messages,
-                    max_tokens=12800,
-                    temperature=0.3,
-                    top_p=0.9,
+                    max_tokens=arcade_config.get("max_tokens"),
+                    temperature=arcade_config.get("temperature"),
+                    top_p=arcade_config.get("top_p"),
                     stream=False,
                 )
 
@@ -251,16 +229,16 @@ Provide the complete modified game code."""
             openai_client = AsyncOpenAI(
                 base_url=f"{lemonade_handle.url}/v1",
                 api_key="dummy",
-                timeout=1200.0,
+                timeout=arcade_config.get("request_timeout"),
             )
 
             response = await openai_client.chat.completions.create(
                 model=model,
                 messages=messages,
                 stream=True,
-                max_tokens=12800,
-                temperature=0.3,
-                top_p=0.9,
+                max_tokens=arcade_config.get("max_tokens"),
+                temperature=arcade_config.get("temperature"),
+                top_p=arcade_config.get("top_p"),
             )
 
             full_response = ""

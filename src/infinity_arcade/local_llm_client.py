@@ -19,10 +19,12 @@ from typing import Optional, Tuple
 
 import httpx
 
+from infinity_arcade import arcade_config
+
 logger = logging.getLogger("infinity_arcade.main")
 
 # ---------------------------------------------------------------------------
-# Environment-driven configuration
+# Environment-driven configuration (used as bootstrap before config loads)
 # ---------------------------------------------------------------------------
 
 LLAMA_SERVER_URL: str = os.environ.get("LLAMA_SERVER_URL", "http://localhost:8000")
@@ -45,14 +47,20 @@ class LocalLLMBackend:
     BACKEND_LLAMA_CPP = "llama_cpp"
 
     def __init__(self) -> None:
-        self.url: str = os.environ.get("LLAMA_SERVER_URL", LLAMA_SERVER_URL)
-        self._backend_type: str = os.environ.get(
-            "INFINITY_ARCADE_BACKEND", self.BACKEND_LLAMA_SERVER
-        )
+        self._backend_type: str = arcade_config.get("backend")
         self._llama_cpp_instance = None
 
         if self._backend_type == self.BACKEND_LLAMA_CPP:
             self._init_llama_cpp()
+
+    # ------------------------------------------------------------------
+    # Dynamic properties (read from config each access)
+    # ------------------------------------------------------------------
+
+    @property
+    def url(self) -> str:  # type: ignore[override]
+        """Base URL of the llama-server, read live from config."""
+        return arcade_config.get("llama_server_url")
 
     # ------------------------------------------------------------------
     # llama-cpp-python direct loading
@@ -60,13 +68,13 @@ class LocalLLMBackend:
 
     def _init_llama_cpp(self) -> None:
         """Load a GGUF model directly using llama-cpp-python."""
-        model_path = os.environ.get("INFINITY_ARCADE_MODEL_PATH", DEFAULT_MODEL_NAME)
+        model_path = arcade_config.get("model_path") or arcade_config.get("model_name")
         try:
             # pylint: disable=import-outside-toplevel
             from llama_cpp import Llama  # type: ignore
 
-            n_ctx = int(os.environ.get("LLAMA_N_CTX", "8192"))
-            n_gpu_layers = int(os.environ.get("LLAMA_N_GPU_LAYERS", "-1"))
+            n_ctx = arcade_config.get("n_ctx")
+            n_gpu_layers = arcade_config.get("n_gpu_layers")
             logger.info(
                 f"Loading GGUF model: {model_path}  "
                 f"(n_ctx={n_ctx}, n_gpu_layers={n_gpu_layers})"
