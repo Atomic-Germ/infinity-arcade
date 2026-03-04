@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 import tempfile
@@ -7,7 +8,7 @@ from typing import AsyncGenerator, Optional, Union
 import httpx
 from openai import AsyncOpenAI
 
-from lemonade_client import LemonadeClient
+from infinity_arcade.local_llm_client import LocalLLMBackend
 
 
 logger = logging.getLogger("infinity_arcade.main")
@@ -31,7 +32,7 @@ class ExtractedCode:
 
 
 async def generate_game_title(
-    lemonade_handle: LemonadeClient, model: str, prompt: str
+    lemonade_handle: LocalLLMBackend, model: str, prompt: str
 ) -> str:
     logger.debug(f"Generating title for prompt: {prompt[:50]}...")
 
@@ -57,12 +58,12 @@ Return ONLY the title, nothing else."""
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(
-                f"{lemonade_handle.url}/api/v1/chat/completions",
+                f"{lemonade_handle.url}/v1/chat/completions",
                 json={
                     "model": model,
                     "messages": messages,
                     "stream": False,
-                    "max_tokens": 20,
+                    "max_tokens": 24,
                     "temperature": 0.3,
                 },
                 headers={"Content-Type": "application/json"},
@@ -128,7 +129,7 @@ def _extract_python_code(llm_response: str) -> Optional[ExtractedCode]:
 
 
 async def generate_game_code_with_llm(
-    lemonade_handle: LemonadeClient,
+    lemonade_handle: LocalLLMBackend,
     model: str,
     mode: str,
     content: str,
@@ -223,29 +224,53 @@ Provide the complete modified game code."""
     logger.debug("=== End OpenAI Messages Debug ===")
 
     try:
-        openai_client = AsyncOpenAI(
-            base_url=f"{lemonade_handle.url}/api/v1",
-            api_key="dummy",
-            timeout=600.0,
-        )
+        # ----------------------------------------------------------------
+        # llama-cpp-python backend: run synchronous inference in executor
+        # ----------------------------------------------------------------
+        if lemonade_handle.backend_type == lemonade_handle.BACKEND_LLAMA_CPP:
+            llm = lemonade_handle.llama_cpp_instance
+            loop = asyncio.get_event_loop()
 
-        response = await openai_client.chat.completions.create(
-            model=model,
-            messages=messages,
-            stream=True,
-            max_tokens=4000,
-            temperature=0.3,
-            top_p=0.9,
-        )
+            def _run_llama_cpp():
+                return llm.create_chat_completion(
+                    messages=messages,
+                    max_tokens=12800,
+                    temperature=0.3,
+                    top_p=0.9,
+                    stream=False,
+                )
 
-        full_response = ""
-        async for chunk in response:
-            if chunk.choices and len(chunk.choices) > 0:
-                delta = chunk.choices[0].delta
-                if delta.content is not None:
-                    content_chunk = delta.content
-                    full_response += content_chunk
-                    yield content_chunk
+            result = await loop.run_in_executor(None, _run_llama_cpp)
+            full_response: str = result["choices"][0]["message"]["content"]
+            yield full_response
+
+        # ----------------------------------------------------------------
+        # llama-server / OpenAI-compatible backend
+        # ----------------------------------------------------------------
+        else:
+            openai_client = AsyncOpenAI(
+                base_url=f"{lemonade_handle.url}/v1",
+                api_key="dummy",
+                timeout=1200.0,
+            )
+
+            response = await openai_client.chat.completions.create(
+                model=model,
+                messages=messages,
+                stream=True,
+                max_tokens=12800,
+                temperature=0.3,
+                top_p=0.9,
+            )
+
+            full_response = ""
+            async for chunk in response:
+                if chunk.choices and len(chunk.choices) > 0:
+                    delta = chunk.choices[0].delta
+                    if delta.content is not None:
+                        content_chunk = delta.content
+                        full_response += content_chunk
+                        yield content_chunk
 
         # Save the complete LLM response to a temporary file for debugging
         try:
@@ -279,7 +304,7 @@ Provide the complete modified game code."""
 class LLMService:
     """Centralized service for all LLM-related operations used by the arcade."""
 
-    def __init__(self, lemonade_handle: LemonadeClient, model: str):
+    def __init__(self, lemonade_handle: LocalLLMBackend, model: str):
         self._lemonade_handle = lemonade_handle
         self._model = model
 

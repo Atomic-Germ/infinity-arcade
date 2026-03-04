@@ -24,15 +24,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.responses import Response
 
-import lemonade_client as lc
+from infinity_arcade.local_llm_client import LocalLLMBackend
 from infinity_arcade.arcade_games import ArcadeGames
 from infinity_arcade.utils import get_resource_path
 from infinity_arcade.game_launcher import GameLauncher
 from infinity_arcade.game_orchestrator import GameOrchestrator
 from infinity_arcade.llm_service import LLMService
 
-# Minimum required version of lemonade-server
-LEMONADE_MINIMUM_VERSION = "9.0.3"
+# Minimum required version of lemonade-server (no longer enforced; kept for reference)
+LEMONADE_MINIMUM_VERSION = "local"
 
 
 # Pygame will be imported on-demand to avoid early DLL loading issues
@@ -63,9 +63,8 @@ class ArcadeApp:
 
     def __init__(self) -> None:
         # Initialize basic components first
-        self.lemonade_handle = lc.LemonadeClient(
-            minimum_version=LEMONADE_MINIMUM_VERSION, logger=logger
-        )
+        # Use LocalLLMBackend instead of LemonadeClient
+        self.lemonade_handle = LocalLLMBackend()
         self.arcade_games = ArcadeGames()
         self.game_launcher = GameLauncher()
 

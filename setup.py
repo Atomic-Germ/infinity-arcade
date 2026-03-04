@@ -22,6 +22,11 @@ setup(
         "python-multipart>=0.0.6",
         "openai>=1.0.0",
     ],
+    extras_require={
+        # Direct GGUF loading without an external server:
+        #   pip install infinity-arcade[llama-cpp]
+        "llama-cpp": ["llama-cpp-python>=0.2.0"],
+    },
     entry_points={
         "console_scripts": [
             "infinity-arcade=infinity_arcade.cli:main",

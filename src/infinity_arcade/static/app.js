@@ -268,7 +268,7 @@ class SetupManager {
             
             if (status.installed && status.compatible) {
                 this.checks.installed.completed = true;
-                this.updateCheckStatus('installed', 'success', `Lemonade Server v${status.version} is installed and compatible`);
+                this.updateCheckStatus('installed', 'success', `Local LLM backend is ready (${status.version})`);
             } else if (status.installed && !status.compatible) {
                 const updateText = envInfo.preferred_method === 'pip' ? 'Update via pip' : 'Update Now';
                 this.updateCheckStatus('installed', 'error', 
@@ -286,14 +286,14 @@ class SetupManager {
                 } else {
                     // Not installed and no previous installation attempt - show appropriate installation method
                     let installText = 'Install Now';
-                    let description = 'Lemonade Server is not installed';
+                    let description = 'Local LLM backend not available';
                     
                     if (envInfo.preferred_method === 'pip') {
                         installText = 'Install via pip';
-                        description = 'Lemonade Server is not installed. Will attempt pip installation first.';
+                        description = 'LLM backend not configured. Will attempt pip installation first.';
                     } else {
-                        installText = 'Download Installer';
-                        description = 'Lemonade Server is not installed. Will download the installer.';
+                        installText = 'Configure Backend';
+                        description = 'LLM backend not configured. Please set up llama-server or llama-cpp-python.';
                     }
                     
                     this.updateCheckStatus('installed', 'error', description,
@@ -311,7 +311,7 @@ class SetupManager {
 
     async doServerStep() {
         console.log('Starting doServerStep...');
-        this.updateCheckStatus('running', 'pending', 'Checking if Lemonade Server is running...');
+        this.updateCheckStatus('running', 'pending', 'Checking if LLM server is running...');
         
         try {
             console.log('Making initial server status check...');
@@ -322,7 +322,7 @@ class SetupManager {
             if (status.running) {
                 console.log('Server is already running, marking as completed');
                 this.checks.running.completed = true;
-                this.updateCheckStatus('running', 'success', 'Lemonade Server is running');
+                this.updateCheckStatus('running', 'success', 'LLM server is running');
             } else {
                 console.log('Server not running initially, starting retry loop...');
                 // Server is not running, but it might be starting up
@@ -347,7 +347,7 @@ class SetupManager {
                             console.log('Server is now running! Breaking out of retry loop');
                             serverStarted = true;
                             this.checks.running.completed = true;
-                            this.updateCheckStatus('running', 'success', 'Lemonade Server is running');
+                            this.updateCheckStatus('running', 'success', 'LLM server is running');
                             break;
                         } else {
                             console.log(`Attempt ${attempts} - server still not running`);
@@ -364,7 +364,7 @@ class SetupManager {
                 if (!serverStarted) {
                     console.log('Server failed to start within timeout period');
                     this.updateCheckStatus('running', 'error', 
-                        'Lemonade Server failed to start within 16 seconds',
+                        'LLM server failed to start within 16 seconds',
                         true, 'Retry', () => this.startSetup());
                 } else {
                     console.log('Server successfully started during retry loop');
@@ -419,7 +419,7 @@ class SetupManager {
 
     async doConnectionStep() {
         console.log('Starting doConnectionStep...');
-        this.updateCheckStatus('connection', 'pending', 'Testing connection to Lemonade Server...');
+        this.updateCheckStatus('connection', 'pending', 'Testing connection to LLM server...');
         
         try {
             console.log('Making API connection status request...');
@@ -430,14 +430,14 @@ class SetupManager {
             if (status.api_online) {
                 console.log('API connection successful!');
                 this.checks.connection.completed = true;
-                this.updateCheckStatus('connection', 'success', 'Successfully connected to Lemonade Server API');
+                this.updateCheckStatus('connection', 'success', 'Successfully connected to LLM server API');
                 
                 // Now that server is confirmed online, fetch and update the selected model name
                 updateSelectedModelName();
             } else {
                 console.log('API connection failed - server not responding');
                 this.updateCheckStatus('connection', 'error', 
-                    'Cannot connect to Lemonade Server API',
+                    'Cannot connect to LLM server API',
                     true, 'Retry', () => this.startSetup());
             }
         } catch (error) {
@@ -512,7 +512,7 @@ class SetupManager {
 
     async checkInstallation() {
         console.log('Checking installation...');
-        this.updateCheckStatus('installed', 'pending', 'Checking if Lemonade Server is installed...');
+        this.updateCheckStatus('installed', 'pending', 'Checking LLM backend status...');
         
         try {
             const response = await fetch('/api/installation-status');
@@ -529,7 +529,7 @@ class SetupManager {
 
     async checkServerRunning() {
         console.log('Checking if server is running...');
-        this.updateCheckStatus('running', 'pending', 'Checking if Lemonade Server is running...');
+        this.updateCheckStatus('running', 'pending', 'Checking if LLM server is running...');
         
         try {
             const response = await fetch('/api/server-running-status');
@@ -546,7 +546,7 @@ class SetupManager {
 
     async checkConnection() {
         console.log('Checking API connection...');
-        this.updateCheckStatus('connection', 'pending', 'Testing connection to Lemonade Server...');
+        this.updateCheckStatus('connection', 'pending', 'Testing connection to LLM server...');
         
         try {
             const response = await fetch('/api/api-connection-status');
@@ -587,9 +587,9 @@ class SetupManager {
         }
         
         // Set appropriate status message based on installation method
-        let statusMessage = 'Installing Lemonade Server...';
+        let statusMessage = 'Configuring LLM backend...';
         if (envInfo.preferred_method === 'pip') {
-            statusMessage = 'Installing lemonade-sdk package via pip... This may take a few minutes.';
+            statusMessage = 'Installing LLM backend package via pip... This may take a few minutes.';
         } else {
             statusMessage = 'Downloading installer... This may take several minutes.';
         }
@@ -649,7 +649,7 @@ class SetupManager {
             btn.textContent = 'Starting...';
         }
         
-        this.updateCheckStatus('running', 'pending', 'Starting Lemonade Server...');
+        this.updateCheckStatus('running', 'pending', 'Starting LLM server...');
         
         try {
             const response = await fetch('/api/start-server', { method: 'POST' });
@@ -685,7 +685,7 @@ class SetupManager {
                 const status = await response.json();
                 
                 if (status.running) {
-                    this.updateCheckStatus('running', 'success', 'Lemonade Server is running');
+                    this.updateCheckStatus('running', 'success', 'LLM server is running');
                     return; // Just return, the main setup flow will continue
                 }
             } catch (error) {
@@ -1226,14 +1226,14 @@ async function checkServerStatus() {
         
         if (data.online) {
             indicator.className = 'status-indicator status-online';
-            statusText.innerHTML = '🍋 Lemonade Server Online';
+            statusText.innerHTML = '⚡ LLM Server Online';
             isServerKnownOnline = true;
             lastServerStatusTime = Date.now();
         } else {
             // Only show offline if we're not generating or if it's been offline for a while
             if (!isGenerating || (Date.now() - lastServerStatusTime > 60000)) {
                 indicator.className = 'status-indicator status-offline';
-                statusText.innerHTML = `Server Offline - <a href="https://lemonade-server.ai" target="_blank" class="get-lemonade-link">Get Lemonade</a>`;
+                statusText.innerHTML = 'LLM Server Offline';
                 isServerKnownOnline = false;
             }
             // If generating and server was recently online, keep showing online status
@@ -1250,7 +1250,7 @@ async function checkServerStatus() {
         }
         
         indicator.className = 'status-indicator status-offline';
-        statusText.innerHTML = `Connection Error - <a href="https://lemonade-server.ai" target="_blank" class="get-lemonade-link">Get Lemonade</a>`;
+        statusText.innerHTML = 'LLM Server - Connection Error';
         isServerKnownOnline = false;
     }
 }
