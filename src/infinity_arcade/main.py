@@ -448,7 +448,12 @@ class ArcadeApp:
         async def game_status(game_id: str):
             self.game_launcher.cleanup_finished_games()
             running = game_id in self.game_launcher.running_games
-            return JSONResponse({"running": running})
+            result = {"running": running}
+            # Surface any crash log captured by the background stderr reader
+            crash_log = self.game_launcher.get_crash_log(game_id)
+            if crash_log:
+                result["crash_log"] = crash_log
+            return JSONResponse(result)
 
         @self.app.delete("/api/delete-game/{game_id}")
         async def delete_game_endpoint(game_id: str):
