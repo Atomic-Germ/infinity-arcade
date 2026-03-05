@@ -35,7 +35,7 @@ setup(
             "infinity-arcade-gui=infinity_arcade.main:main",
         ],
     },
-    python_requires=">=3.8",
+    python_requires=">=3.10",
     package_data={
         "infinity_arcade": ["static/**/*", "templates/**/*"],
     },
