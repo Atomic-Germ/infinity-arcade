@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -35,12 +36,18 @@ class GameOrchestrator:
     ) -> AsyncGenerator[str, None]:
         # Status: connecting
         yield f"data: {json.dumps({'type': 'status', 'message': 'Connecting to LLM...'})}\n\n"
+
+        # Kick off title generation in the background — it only needs the
+        # prompt, so it can run concurrently with code generation.
+        title_task = asyncio.create_task(self.llm.generate_title(prompt))
+
         # Status: generating
         yield f"data: {json.dumps({'type': 'status', 'message': 'Generating code...'})}\n\n"
 
         python_code: str | None = None
         async for result in self.llm.stream_game_code("create", prompt):
             if result is None:
+                title_task.cancel()
                 yield f"data: {json.dumps({'type': 'error', 'message': 'Failed to generate code'})}\n\n"
                 return
             elif isinstance(result, ExtractedCode):
@@ -50,14 +57,20 @@ class GameOrchestrator:
                 yield f"data: {json.dumps({'type': 'content', 'content': result})}\n\n"
 
         if not python_code:
+            title_task.cancel()
             error_msg = "Could not extract valid Python code from response"
             yield f"data: {json.dumps({'type': 'error', 'message': error_msg})}\n\n"
             return
 
         yield f"data: {json.dumps({'type': 'status', 'message': 'Extracting code...'})}\n\n"
 
-        # Generate title
-        game_title = await self.llm.generate_title(prompt)
+        # Await the title — usually already done by now since code gen is
+        # much longer than title gen.
+        try:
+            game_title = await title_task
+        except Exception as e:
+            logger.warning(f"Title generation failed, using fallback: {e}")
+            game_title = " ".join(prompt.split()[:3]).title()
 
         # Save game file and metadata
         game_file = self.storage.games_dir / f"{game_id}.py"
