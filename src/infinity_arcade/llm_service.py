@@ -93,6 +93,7 @@ def _extract_python_code(llm_response: str) -> Optional[ExtractedCode]:
     logger.debug(f"Response start: {repr(llm_response[:500])}")
     logger.debug(f"Response end: {repr(llm_response[-500:])}")
 
+    # ── Strategy 1: fenced code blocks ──────────────────────────────────
     patterns = [
         r"```python\s*\n(.*?)\n```",
         r"```py\s*\n(.*?)\n```",
@@ -119,13 +120,67 @@ def _extract_python_code(llm_response: str) -> Optional[ExtractedCode]:
         logger.debug(f"Selected longest pygame code block, length: {len(longest_code)}")
         return ExtractedCode(code=longest_code, length=len(longest_code))
 
-    logger.error("No valid Python code block found in response")
+    # ── Strategy 2: anchor-based heuristic (no fences) ──────────────────
+    # Some LLMs omit code fences entirely.  Try to locate the code by
+    # scanning for a plausible start anchor and an end anchor.
+    logger.info("No fenced code blocks found — trying anchor-based extraction")
+
+    # Start anchors: common first lines of a pygame script
+    start_anchors = [
+        r"^import pygame",
+        r"^#!/usr/bin/env python",
+        r"^from pygame",
+        r"^import sys\b",
+    ]
+    # End anchors: common final statements
+    end_anchors = [
+        r"pygame\.quit\(\)",
+        r"sys\.exit\(\)",
+        r"quit\(\)",
+    ]
+
+    # Find the earliest start anchor
+    start_idx: int | None = None
+    for anchor in start_anchors:
+        m = re.search(anchor, llm_response, re.MULTILINE)
+        if m and (start_idx is None or m.start() < start_idx):
+            start_idx = m.start()
+
+    # Find the latest end anchor
+    end_idx: int | None = None
+    for anchor in end_anchors:
+        for m in re.finditer(anchor, llm_response):
+            # Include the rest of the line after the match
+            line_end = llm_response.find("\n", m.end())
+            pos = line_end if line_end != -1 else len(llm_response)
+            if end_idx is None or pos > end_idx:
+                end_idx = pos
+
+    if start_idx is not None and end_idx is not None and end_idx > start_idx:
+        candidate = llm_response[start_idx:end_idx].strip()
+        if "pygame" in candidate.lower() and len(candidate) > 100:
+            logger.info(
+                f"Anchor-based extraction found candidate, length: {len(candidate)}"
+            )
+            return ExtractedCode(code=candidate, length=len(candidate))
+
+    # ── Strategy 3: largest fenced block regardless of pygame ───────────
+    # Last resort — take the biggest fenced block even without pygame keyword
     all_code_blocks = re.findall(r"```.*?\n(.*?)\n```", llm_response, re.DOTALL)
     logger.debug(f"Total code blocks found: {len(all_code_blocks)}")
     for i, block in enumerate(all_code_blocks):
         logger.debug(
             f"Block {i+1} length: {len(block)}, starts with: {repr(block[:100])}"
         )
+    if all_code_blocks:
+        longest = max(all_code_blocks, key=len).strip()
+        if len(longest) > 100:
+            logger.warning(
+                "Using largest code block as fallback (no pygame keyword found)"
+            )
+            return ExtractedCode(code=longest, length=len(longest))
+
+    logger.error("No valid Python code found in response by any strategy")
     return None
 
 
