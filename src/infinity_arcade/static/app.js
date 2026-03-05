@@ -510,64 +510,6 @@ class SetupManager {
         }
     }
 
-    async checkInstallation() {
-        console.log('Checking installation...');
-        this.updateCheckStatus('installed', 'pending', 'Checking LLM backend status...');
-        
-        try {
-            const response = await fetch('/api/installation-status');
-            const status = await response.json();
-            
-            await this.processInstallationStatus(status);
-        } catch (error) {
-            console.error('Failed to check installation:', error);
-            this.updateCheckStatus('installed', 'error', 
-                'Failed to check installation status',
-                true, 'Retry', () => this.checkInstallation());
-        }
-    }
-
-    async checkServerRunning() {
-        console.log('Checking if server is running...');
-        this.updateCheckStatus('running', 'pending', 'Checking if LLM server is running...');
-        
-        try {
-            const response = await fetch('/api/server-running-status');
-            const status = await response.json();
-            
-            await this.processRunningStatus(status);
-        } catch (error) {
-            console.error('Failed to check server status:', error);
-            this.updateCheckStatus('running', 'error', 
-                'Failed to check server status',
-                true, 'Retry', () => this.checkServerRunning());
-        }
-    }
-
-    async checkConnection() {
-        console.log('Checking API connection...');
-        this.updateCheckStatus('connection', 'pending', 'Testing connection to LLM server...');
-        
-        try {
-            const response = await fetch('/api/api-connection-status');
-            const status = await response.json();
-            
-            await this.processConnectionStatus(status);
-            
-            // Automatically proceed to checking the model if connection is successful
-            if (this.checks.connection.completed) {
-                setTimeout(() => {
-                    this.checkModel();
-                }, 1000);
-            }
-        } catch (error) {
-            console.error('Failed to check API connection:', error);
-            this.updateCheckStatus('connection', 'error', 
-                'Failed to test API connection',
-                true, 'Retry', () => this.checkConnection());
-        }
-    }
-
     async installServer(envInfo = null) {
         const btn = document.getElementById('btnInstalled');
         if (btn) {
@@ -702,35 +644,6 @@ class SetupManager {
         throw new Error('Server startup timeout');
     }
 
-    async checkModel() {
-        if (this.checks.model.inProgress) return;
-        this.checks.model.inProgress = true;
-        
-        this.updateCheckStatus('model', 'pending', 'Checking for required model...');
-        
-        try {
-            const response = await fetch('/api/model-installation-status');
-            const status = await response.json();
-            
-            await this.processModelStatus(status);
-            
-            // Automatically proceed to checking if model is loaded if model is installed
-            if (this.checks.model.completed) {
-                setTimeout(() => {
-                    this.checkModelLoaded();
-                }, 1000);
-            }
-        } catch (error) {
-            console.error('Model check failed:', error);
-            this.updateCheckStatus('model', 'error', 
-                'Failed to check model status',
-                true, 'Retry Check', () => this.checkModel());
-        }
-        
-        this.checks.model.inProgress = false;
-        this.updateProgress();
-    }
-
     async installModel() {
         const btn = document.getElementById('btnModel');
         if (btn) {
@@ -792,65 +705,6 @@ class SetupManager {
             
             // Hide built-in games section on error
             this.hideBuiltinGamesSection();
-        }
-    }
-
-    async checkModelLoaded() {
-        if (this.checks.loaded.inProgress) return;
-        this.checks.loaded.inProgress = true;
-        
-        this.updateCheckStatus('loaded', 'pending', 'Checking if model is loaded...');
-        
-        try {
-            const response = await fetch('/api/model-loading-status');
-            const status = await response.json();
-            
-            await this.processModelLoadedStatus(status);
-        } catch (error) {
-            console.error('Model load check failed:', error);
-            this.updateCheckStatus('loaded', 'error', 
-                'Failed to check if model is loaded',
-                true, 'Retry Check', () => this.checkModelLoaded());
-        }
-        
-        this.checks.loaded.inProgress = false;
-        this.updateProgress();
-    }
-
-    async loadModel() {
-        const btn = document.getElementById('btnLoaded');
-        if (btn) {
-            btn.disabled = true;
-            btn.textContent = 'Loading...';
-        }
-        
-        this.updateCheckStatus('loaded', 'pending', 'Loading model into memory...');
-        
-        try {
-            // Use a long timeout for model loading (10 minutes)
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 600000); // 10 minutes
-            
-            const response = await fetch('/api/load-model', { 
-                method: 'POST',
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            
-            const result = await response.json();
-            
-            if (result.success) {
-                this.updateCheckStatus('loaded', 'success', 'Model loaded successfully and ready to use!');
-            } else {
-                this.updateCheckStatus('loaded', 'error', 
-                    `Model loading failed: ${result.message}`,
-                    true, 'Retry Load', () => this.loadModel());
-            }
-        } catch (error) {
-            console.error('Model loading failed:', error);
-            this.updateCheckStatus('loaded', 'error', 
-                'Model loading failed due to network error',
-                true, 'Retry Load', () => this.loadModel());
         }
     }
     
@@ -1337,6 +1191,76 @@ function renderGames() {
     });
 }
 
+// ──────────────────────────────────────────────────────────────────────
+// Shared SSE stream reader
+// ──────────────────────────────────────────────────────────────────────
+
+/**
+ * Read an SSE (Server-Sent Events) response stream and dispatch parsed
+ * events to the provided callback object.
+ *
+ * @param {Response} response  - The fetch Response with a readable body.
+ * @param {Object}   handlers  - Event callbacks:
+ *   onContent(content, fullResponse)  – new LLM content chunk
+ *   onStatus(message)                 – status update
+ *   onComplete(data, fullResponse)    – stream completed successfully
+ *   onError(data, fullResponse)       – server-reported error
+ *   onStreamEnd(fullResponse, completed, hadError) – stream closed
+ * @returns {Promise<string>} The accumulated full response text.
+ */
+async function consumeSSEStream(response, handlers) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let fullResponse = '';
+    let streamCompleted = false;
+    let streamHadError = false;
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            try {
+                const data = JSON.parse(line.slice(6));
+                if (data.type === 'content') {
+                    fullResponse += data.content;
+                    if (handlers.onContent) handlers.onContent(data.content, fullResponse);
+                } else if (data.type === 'status') {
+                    if (handlers.onStatus) handlers.onStatus(data.message);
+                } else if (data.type === 'complete') {
+                    streamCompleted = true;
+                    if (handlers.onComplete) handlers.onComplete(data, fullResponse);
+                } else if (data.type === 'error') {
+                    streamHadError = true;
+                    fullResponse += `\n\n---\n\n<div class="error-message">❌ **Error:** ${data.message}</div>`;
+                    if (handlers.onError) handlers.onError(data, fullResponse);
+                }
+            } catch (e) {
+                if (line.trim() === 'data: [DONE]' || line.trim() === '[DONE]') continue;
+                // Fallback: try OpenAI streaming format
+                try {
+                    const streamData = JSON.parse(line.slice(6));
+                    if (streamData.choices && streamData.choices[0] &&
+                        streamData.choices[0].delta && streamData.choices[0].delta.content) {
+                        const content = streamData.choices[0].delta.content;
+                        fullResponse += content;
+                        if (handlers.onContent) handlers.onContent(content, fullResponse);
+                    }
+                } catch (e2) {
+                    // Ignore JSON parse errors for partial chunks
+                }
+            }
+        }
+    }
+
+    if (handlers.onStreamEnd) handlers.onStreamEnd(fullResponse, streamCompleted, streamHadError);
+    return fullResponse;
+}
+
 // Create a new game
 async function createGame() {
     const prompt = document.getElementById('promptInput').value.trim();
@@ -1365,8 +1289,8 @@ async function createGame() {
     setLLMOutput('', false); // Clear output
     
     // Update spinner status based on mode
-    const statusText = isRemixMode ? 'Remixing game...' : 'Generating game...';
-    document.getElementById('spinnerStatus').textContent = statusText;
+    const spinnerLabel = isRemixMode ? 'Remixing game...' : 'Generating game...';
+    document.getElementById('spinnerStatus').textContent = spinnerLabel;
     
     try {
         // Choose endpoint and payload based on mode
@@ -1396,105 +1320,50 @@ async function createGame() {
         const indicator = document.getElementById('statusIndicator');
         const statusText = document.getElementById('statusText');
         indicator.className = 'status-indicator status-online';
-        statusText.innerHTML = '🍋 Lemonade Server Online';
+        statusText.innerHTML = '⚡ LLM Server Online';
         
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let fullResponse = '';
-        
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            
-            const chunk = decoder.decode(value);
-            const lines = chunk.split('\n');
-            
-            for (const line of lines) {
-                if (line.startsWith('data: ')) {
-                    console.log('Received streaming data:', line); // Debug log
-                    try {
-                        const data = JSON.parse(line.slice(6));
-                        if (data.type === 'content') {
-                            fullResponse += data.content;
-                            setLLMOutput(fullResponse, true); // Render as markdown
-                        } else if (data.type === 'status') {
-                            document.getElementById('spinnerStatus').textContent = data.message;
-                        } else if (data.type === 'complete') {
-                            // Game created/remixed successfully
-                            await loadGames();
-                            document.getElementById('promptInput').value = '';
-                            
-                            // Handle remix mode transitions
-                            if (isRemixMode) {
-                                // Exit remix mode after successful remix
-                                exitRemixMode();
-                            }
-                            
-                            if (data.game_id) {
-                                runningGameId = data.game_id;
-                                renderGames();
-                                // Keep spinner active for playing state
-                                document.getElementById('spinnerStatus').textContent = 'Playing game...';
-                                startGameStatusCheck();
-                                // Don't hide spinner here - game is now running
-                            } else {
-                                // No game launched, hide spinner
-                                isGenerating = false;
-                                document.getElementById('createBtn').disabled = false;
-                                document.getElementById('gameSpinner').classList.remove('active');
-                                document.getElementById('gamesGrid').style.display = 'grid';
-                            }
-                        } else if (data.type === 'error') {
-                            // Game creation/remix failed - but the game file may have been created
-                            // so we should refresh the library to show it
-                            await loadGames();
-                            renderGames();
-                            
-                            // Exit remix mode on error
-                            if (isRemixMode) {
-                                exitRemixMode();
-                            }
-                            
-                            // Append error message to existing content instead of replacing it
-                            fullResponse += `\n\n---\n\n<div class="error-message">❌ **Error:** ${data.message}</div>`;
-                            setLLMOutput(fullResponse, true);
-                            // Hide spinner on error
-                            isGenerating = false;
-                            document.getElementById('createBtn').disabled = false;
-                            document.getElementById('gameSpinner').classList.remove('active');
-                            document.getElementById('gamesGrid').style.display = 'grid';
-                        }
-                    } catch (e) {
-                        // Handle potential streaming chunks from SSE format
-                        // Check if it's a streaming chunk that needs different parsing
-                        if (line.trim() === 'data: [DONE]' || line.trim() === '[DONE]') continue;
-                        
-                        // Try to parse as OpenAI streaming format
-                        try {
-                            const streamData = JSON.parse(line.slice(6));
-                            if (streamData.choices && streamData.choices[0] && streamData.choices[0].delta && streamData.choices[0].delta.content) {
-                                const content = streamData.choices[0].delta.content;
-                                fullResponse += content;
-                                setLLMOutput(fullResponse, true); // Render as markdown
-                            }
-                        } catch (e2) {
-                            // Ignore JSON parse errors for partial chunks
-                        }
-                    }
+        await consumeSSEStream(response, {
+            onContent(content, full) {
+                setLLMOutput(full, true);
+            },
+            onStatus(message) {
+                document.getElementById('spinnerStatus').textContent = message;
+            },
+            async onComplete(data, full) {
+                await loadGames();
+                document.getElementById('promptInput').value = '';
+                if (isRemixMode) exitRemixMode();
+
+                if (data.game_id) {
+                    runningGameId = data.game_id;
+                    renderGames();
+                    document.getElementById('spinnerStatus').textContent = 'Playing game...';
+                    startGameStatusCheck();
+                } else {
+                    isGenerating = false;
+                    document.getElementById('createBtn').disabled = false;
+                    document.getElementById('gameSpinner').classList.remove('active');
+                    document.getElementById('gamesGrid').style.display = 'grid';
                 }
+            },
+            async onError(data, full) {
+                await loadGames();
+                renderGames();
+                if (isRemixMode) exitRemixMode();
+                setLLMOutput(full, true);
+                isGenerating = false;
+                document.getElementById('createBtn').disabled = false;
+                document.getElementById('gameSpinner').classList.remove('active');
+                document.getElementById('gamesGrid').style.display = 'grid';
             }
-        }
+        });
     } catch (error) {
-        // Append error message to existing content instead of replacing it
-        fullResponse += `\n\n---\n\n<div class="error-message">❌ **Network Error:** ${error.message}</div>`;
-        setLLMOutput(fullResponse, true);
-        // Hide spinner on error
+        setLLMOutput(`\n\n---\n\n<div class="error-message">❌ **Network Error:** ${error.message}</div>`, true);
         isGenerating = false;
         document.getElementById('createBtn').disabled = false;
         document.getElementById('gameSpinner').classList.remove('active');
         document.getElementById('gamesGrid').style.display = 'grid';
     }
-    // Note: We don't use finally here because state is managed by the streaming events
 }
 
 // Launch a game
@@ -1530,101 +1399,46 @@ async function launchGame(gameId) {
         const indicator = document.getElementById('statusIndicator');
         const statusText = document.getElementById('statusText');
         indicator.className = 'status-indicator status-online';
-        statusText.innerHTML = '🍋 Lemonade Server Online';
+        statusText.innerHTML = '⚡ LLM Server Online';
         
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let fullResponse = '';
-        
-        let streamCompleted = false;
-        let streamHadError = false;
-        
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            
-            const chunk = decoder.decode(value);
-            const lines = chunk.split('\n');
-            
-            for (const line of lines) {
-                if (line.startsWith('data: ')) {
-                    try {
-                        const data = JSON.parse(line.slice(6));
-                        if (data.type === 'content') {
-                            fullResponse += data.content;
-                            setLLMOutput(fullResponse, true); // Render as markdown
-                        } else if (data.type === 'status') {
-                            document.getElementById('spinnerStatus').textContent = data.message;
-                        } else if (data.type === 'complete') {
-                            // Game launched successfully
-                            streamCompleted = true;
-                            if (data.game_id) {
-                                runningGameId = data.game_id;
-                            } else {
-                                runningGameId = gameId; // Use the original gameId if not provided
-                            }
-                            renderGames();
-                            // Keep spinner active for playing state
-                            document.getElementById('spinnerStatus').textContent = 'Playing game...';
-                            startGameStatusCheck();
-                            // Don't hide spinner here - game is now running
-                        } else if (data.type === 'error') {
-                            // Append error message to existing content instead of replacing it
-                            streamHadError = true;
-                            fullResponse += `\n\n---\n\n<div class="error-message">❌ **Error:** ${data.message}</div>`;
-                            setLLMOutput(fullResponse, true);
-                            // Hide spinner on error
-                            isGenerating = false;
-                            document.getElementById('gameSpinner').classList.remove('active');
-                            document.getElementById('gamesGrid').style.display = 'grid';
-                        }
-                    } catch (e) {
-                        // Handle potential streaming chunks from SSE format
-                        // Check if it's a streaming chunk that needs different parsing
-                        if (line.trim() === 'data: [DONE]' || line.trim() === '[DONE]') continue;
-                        
-                        // Try to parse as OpenAI streaming format
-                        try {
-                            const streamData = JSON.parse(line.slice(6));
-                            if (streamData.choices && streamData.choices[0] && streamData.choices[0].delta && streamData.choices[0].delta.content) {
-                                const content = streamData.choices[0].delta.content;
-                                fullResponse += content;
-                                setLLMOutput(fullResponse, true); // Render as markdown
-                            }
-                        } catch (e2) {
-                            // Ignore JSON parse errors for partial chunks
-                        }
+        await consumeSSEStream(response, {
+            onContent(content, full) {
+                setLLMOutput(full, true);
+            },
+            onStatus(message) {
+                document.getElementById('spinnerStatus').textContent = message;
+            },
+            onComplete(data) {
+                runningGameId = data.game_id || gameId;
+                renderGames();
+                document.getElementById('spinnerStatus').textContent = 'Playing game...';
+                startGameStatusCheck();
+            },
+            onError(data, full) {
+                setLLMOutput(full, true);
+                isGenerating = false;
+                document.getElementById('gameSpinner').classList.remove('active');
+                document.getElementById('gamesGrid').style.display = 'grid';
+            },
+            onStreamEnd(full, completed, hadError) {
+                if (!completed && !hadError) {
+                    if (full.trim()) {
+                        setLLMOutput(full + `\n\n---\n\n<div class="info-message">ℹ️ **Stream ended unexpectedly**</div>`, true);
+                    } else {
+                        setLLMOutput('❌ **Launch failed:** No response received from server', true);
                     }
+                    isGenerating = false;
+                    document.getElementById('gameSpinner').classList.remove('active');
+                    document.getElementById('gamesGrid').style.display = 'grid';
                 }
             }
-        }
-        
-        // Handle case where stream ended without explicit completion message
-        if (!streamCompleted && !streamHadError) {
-            // If we got content, show it; otherwise show an error
-            if (fullResponse.trim()) {
-                fullResponse += `\n\n---\n\n<div class="info-message">ℹ️ **Stream ended unexpectedly**</div>`;
-                setLLMOutput(fullResponse, true);
-            } else {
-                // No content received, treat as error
-                setLLMOutput('❌ **Launch failed:** No response received from server', true);
-            }
-            // Reset UI state
-            isGenerating = false;
-            document.getElementById('gameSpinner').classList.remove('active');
-            document.getElementById('gamesGrid').style.display = 'grid';
-        }
+        });
     } catch (error) {
-        // Append error message to existing content instead of replacing it
-        let fullResponse = '';
-        fullResponse += `\n\n---\n\n<div class="error-message">❌ **Network Error:** ${error.message}</div>`;
-        setLLMOutput(fullResponse, true);
-        // Hide spinner on error
+        setLLMOutput(`\n\n---\n\n<div class="error-message">❌ **Network Error:** ${error.message}</div>`, true);
         isGenerating = false;
         document.getElementById('gameSpinner').classList.remove('active');
         document.getElementById('gamesGrid').style.display = 'grid';
     }
-    // Note: We don't use finally here because state is managed by the streaming events
 }
 
 // Delete a game

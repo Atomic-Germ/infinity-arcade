@@ -1,8 +1,9 @@
 import asyncio
 import logging
 import re
-import tempfile
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 from typing import AsyncGenerator, Optional, Union
 
 import httpx
@@ -250,22 +251,25 @@ Provide the complete modified game code."""
                         full_response += content_chunk
                         yield content_chunk
 
-        # Save the complete LLM response to a temporary file for debugging
+        # Save the complete LLM response to a debug file with rotation
         try:
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                suffix=f"_llm_response_{mode}.txt",
-                delete=False,
-                encoding="utf-8",
-            ) as temp_file:
-                temp_file.write(full_response)
-                temp_file_path = temp_file.name
+            debug_dir = Path.home() / ".infinity-arcade" / "debug"
+            debug_dir.mkdir(parents=True, exist_ok=True)
+
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            debug_file = debug_dir / f"llm_response_{mode}_{timestamp}.txt"
+            debug_file.write_text(full_response, encoding="utf-8")
             logger.info(
-                f"DEBUG: Complete LLM response for {mode} mode saved to: {temp_file_path}"
+                f"LLM response for {mode} mode saved to: {debug_file}"
             )
             logger.debug(f"Full response length: {len(full_response)} characters")
+
+            # Rotate: keep only the 20 most recent debug files
+            debug_files = sorted(debug_dir.glob("llm_response_*.txt"))
+            for old_file in debug_files[:-20]:
+                old_file.unlink(missing_ok=True)
         except Exception as e:
-            logger.error(f"Failed to save LLM response to temp file: {e}")
+            logger.error(f"Failed to save LLM response debug file: {e}")
 
         extracted_code = _extract_python_code(full_response)
         if extracted_code:
