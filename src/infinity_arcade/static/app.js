@@ -17,6 +17,49 @@ function hasGameBeenPlayed(gameId) {
     return playedGames.includes(gameId);
 }
 
+// Prompt history (localStorage-backed, up/down arrow navigation)
+const promptHistory = {
+    _key: 'promptHistory',
+    _maxSize: 50,
+    _index: -1,
+    _draft: '',
+
+    getAll() {
+        return JSON.parse(localStorage.getItem(this._key) || '[]');
+    },
+
+    push(prompt) {
+        const trimmed = prompt.trim();
+        if (!trimmed) return;
+        let history = this.getAll().filter(p => p !== trimmed);
+        history.unshift(trimmed);
+        if (history.length > this._maxSize) history = history.slice(0, this._maxSize);
+        localStorage.setItem(this._key, JSON.stringify(history));
+        this._index = -1;
+    },
+
+    navigate(direction, currentValue) {
+        const history = this.getAll();
+        if (history.length === 0) return null;
+
+        if (this._index === -1) this._draft = currentValue;
+
+        if (direction === 'up') {
+            if (this._index < history.length - 1) this._index++;
+        } else {
+            if (this._index > -1) this._index--;
+        }
+
+        if (this._index === -1) return this._draft;
+        return history[this._index];
+    },
+
+    reset() {
+        this._index = -1;
+        this._draft = '';
+    }
+};
+
 function markGameAsPlayed(gameId) {
     const playedGames = JSON.parse(localStorage.getItem('playedGames') || '[]');
     if (!playedGames.includes(gameId)) {
@@ -1015,6 +1058,9 @@ function showContextMenu(x, y, gameId) {
             <button class="context-menu-item" id="openFile" onclick="openGameFile()">
                 📄 Open Python File
             </button>
+            <button class="context-menu-item" id="exportGame" onclick="exportGame()">
+                📦 Export as Zip
+            </button>
             <div class="context-menu-separator"></div>
             <button class="context-menu-item" id="copyPrompt" onclick="copyPrompt()">
                 📋 Copy Prompt
@@ -1078,6 +1124,21 @@ async function openGameFile() {
         }
     } catch (error) {
         alert('Error opening file: ' + error.message);
+    }
+    hideContextMenu();
+}
+
+async function exportGame() {
+    if (!selectedGameId) return;
+    try {
+        const a = document.createElement('a');
+        a.href = `/api/export-game/${selectedGameId}`;
+        a.download = '';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    } catch (error) {
+        alert('Error exporting game: ' + error.message);
     }
     hideContextMenu();
 }
@@ -1315,9 +1376,16 @@ function renderGames() {
             deleteButtonHtml = `<button class="delete-btn" onclick="deleteGame('${gameId}')">&times;</button>`;
         }
         
+        const tagsHtml = (gameData.tags && gameData.tags.length)
+            ? `<div class="game-tags">${gameData.tags.map(t => `<span class="game-tag">${t}</span>`).join('')}</div>`
+            : '';
+
         gameItem.innerHTML = `
             ${deleteButtonHtml}
+            <img class="game-thumbnail" src="/api/game-thumbnail/${gameId}" alt=""
+                 onerror="this.style.display='none'" loading="lazy">
             <div class="game-title">${gameData.title}</div>
+            ${tagsHtml}
         `;
         
         // Left click to launch game
@@ -1342,7 +1410,9 @@ async function createGame() {
     const prompt = document.getElementById('promptInput').value.trim();
     
     if (!prompt || isGenerating) return;
-    
+
+    promptHistory.push(prompt);
+
     if (runningGameId) {
         alert('Please close the running game before creating a new one.');
         return;
@@ -1396,7 +1466,7 @@ async function createGame() {
         const indicator = document.getElementById('statusIndicator');
         const statusText = document.getElementById('statusText');
         indicator.className = 'status-indicator status-online';
-        statusText.innerHTML = '🍋 Lemonade Server Online';
+        statusText.innerHTML = '⚡ LLM Server Online';
         
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -1530,7 +1600,7 @@ async function launchGame(gameId) {
         const indicator = document.getElementById('statusIndicator');
         const statusText = document.getElementById('statusText');
         indicator.className = 'status-indicator status-online';
-        statusText.innerHTML = '🍋 Lemonade Server Online';
+        statusText.innerHTML = '⚡ LLM Server Online';
         
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -1787,6 +1857,14 @@ document.addEventListener('DOMContentLoaded', function() {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 createGame();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                const prev = promptHistory.navigate('up', promptInput.value);
+                if (prev !== null) promptInput.value = prev;
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                const next = promptHistory.navigate('down', promptInput.value);
+                if (next !== null) promptInput.value = next;
             }
         });
     }

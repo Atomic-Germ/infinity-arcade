@@ -87,6 +87,30 @@ Return ONLY the title, nothing else."""
     return fallback_title
 
 
+def generate_game_tags(prompt: str) -> list[str]:
+    """Generate category tags for a game based on its prompt (no LLM call)."""
+    prompt_lower = prompt.lower()
+    tag_keywords = {
+        "shooter": ["shoot", "bullet", "gun", "laser", "fire", "turret", "invader"],
+        "platformer": ["jump", "platform", "climb", "gravity", "ladder"],
+        "puzzle": ["puzzle", "match", "tetris", "block", "tile", "sudoku", "maze"],
+        "racing": ["race", "car", "drive", "speed", "track", "drift"],
+        "snake": ["snake", "worm", "grow"],
+        "arcade": ["arcade", "classic", "retro", "pong", "breakout", "brick"],
+        "rpg": ["rpg", "quest", "adventure", "dungeon", "level up", "inventory"],
+        "strategy": ["strateg", "tower", "defend", "resource", "build", "rts"],
+        "sports": ["sport", "ball", "soccer", "football", "basketball", "tennis"],
+        "simulation": ["simulat", "farm", "city", "manage", "tycoon"],
+    }
+    tags = []
+    for tag, keywords in tag_keywords.items():
+        if any(kw in prompt_lower for kw in keywords):
+            tags.append(tag)
+    if not tags:
+        tags.append("arcade")
+    return tags[:3]
+
+
 def _extract_python_code(llm_response: str) -> Optional[ExtractedCode]:
     logger.debug(f"Extracting Python code from response of length {len(llm_response)}")
 
@@ -296,3 +320,7 @@ class LLMService:
 
     async def generate_title(self, prompt: str) -> str:
         return await generate_game_title(self._lemonade_handle, self._model, prompt)
+
+    @staticmethod
+    def generate_tags(prompt: str) -> list[str]:
+        return generate_game_tags(prompt)

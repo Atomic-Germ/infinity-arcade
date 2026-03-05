@@ -66,6 +66,7 @@ class GameOrchestrator:
             "title": game_title,
             "created": time.time(),
             "prompt": prompt,
+            "tags": self.llm.generate_tags(prompt),
         }
         self.storage.save_metadata()
 
@@ -111,10 +112,12 @@ class GameOrchestrator:
         # Save new game
         game_file = self.storage.games_dir / f"{new_game_id}.py"
         game_file.write_text(remixed_code, encoding="utf-8")
+        remix_full_prompt = f"Remix of '{self.storage.game_metadata.get(original_game_id, {}).get('title', 'Untitled Game')}': {remix_prompt}"
         self.storage.game_metadata[new_game_id] = {
             "title": new_title,
             "created": time.time(),
-            "prompt": f"Remix of '{self.storage.game_metadata.get(original_game_id, {}).get('title', 'Untitled Game')}': {remix_prompt}",
+            "prompt": remix_full_prompt,
+            "tags": self.llm.generate_tags(remix_prompt),
         }
         self.storage.save_metadata()
 

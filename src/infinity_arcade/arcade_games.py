@@ -65,8 +65,25 @@ class ArcadeGames:
             print(f"Error saving metadata: {e}")
 
     # Storage helpers
+    # Injected at the top of saved game files to capture a thumbnail screenshot
+    _SCREENSHOT_SNIPPET = (
+        "# [infinity-arcade:screenshot]\n"
+        "import threading as _ia_thr\n"
+        "def _ia_ss(_p):\n"
+        "    import time as _t; _t.sleep(3)\n"
+        "    try:\n"
+        "        import pygame as _pg; _s = _pg.display.get_surface()\n"
+        "        if _s: _pg.image.save(_s, _p)\n"
+        "    except Exception: pass\n"
+        "_ia_thr.Thread(target=_ia_ss, args=(__file__.replace('.py','.png'),), daemon=True).start()\n"
+        "# [/infinity-arcade:screenshot]\n"
+    )
+
     def save_game_file(self, game_id: str, code: str) -> Path:
         game_file = self.games_dir / f"{game_id}.py"
+        # Inject auto-screenshot snippet if not already present
+        if "[infinity-arcade:screenshot]" not in code:
+            code = self._SCREENSHOT_SNIPPET + code
         with open(game_file, "w", encoding="utf-8") as f:
             f.write(code)
         return game_file
